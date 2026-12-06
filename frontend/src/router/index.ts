@@ -4,11 +4,14 @@ import Overview from '@/views/Overview.vue'
 import WorkbenchView from '@/views/WorkbenchView.vue'
 import JobTimelineView from '@/views/JobTimelineView.vue'
 import DagGraphView from '@/views/DagGraphView.vue'
+import FieldHandoverView from '@/views/FieldHandoverView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', name: 'overview', component: Overview },
+    // 特殊视图：现场处置交接回执（巡塘处置与设备维护共用）
+    { path: '/field_handover', name: 'field_handover', component: FieldHandoverView },
     // 特殊视图：job-timeline
     { path: '/harvest', name: 'harvest', component: JobTimelineView, props: { moduleKey: 'harvest' } },
     { path: '/disease_ctrl', name: 'disease_ctrl', component: JobTimelineView, props: { moduleKey: 'disease_ctrl' } },

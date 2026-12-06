@@ -31,17 +31,32 @@ class Store:
         return sqlite3.connect(self.path, timeout=10)
 
     @contextmanager
-    def edit(self, module):
+    def edit(self, *modules):
+        """打开写事务；可一次纳入多个模块，嵌套调用复用同一事务与快照。
+
+        巡塘撤回、设备完工与交接回执必须在同一事务内落库，任一步失败整体
+        回滚；内层 ``edit`` 只登记模块、不重复提交，避免嵌套连接争锁。
+        """
+        names = tuple(dict.fromkeys(modules))
+        active = self.active.get()
+        if active is not None:
+            db, _primary, snapshots = active
+            for name in names:
+                if name not in snapshots:
+                    snapshots[name] = self.read(db, name)
+            yield
+            return
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            snapshots = {name: self.read(db, name) for name in names}
+            token = self.active.set((db, names[0], snapshots))
             try:
                 yield
-                db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
-                )
+                for name, records in snapshots.items():
+                    db.execute(
+                        "INSERT OR REPLACE INTO modules(name, records) VALUES(?,?)",
+                        (name, json.dumps(records, ensure_ascii=False)),
+                    )
             finally:
                 self.active.reset(token)
 
@@ -58,8 +73,10 @@ class Store:
     def rows(self, module):
         active = self.active.get()
         if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+            db, current, snapshots = active
+            if module in snapshots:
+                return snapshots[module]
+            return self.read(db, module)
         with closing(self.connect()) as db:
             return self.read(db, module)
 
@@ -92,3 +109,13 @@ class Store:
 
 
 store = Store()
+
+
+def reset_store() -> "Store":
+    """按当前 WORKBENCH_DB 就地重建单例，供测试在独立临时库之间切换。
+
+    服务以 ``from app.store import store`` 绑定名字，重新绑定全局不会生效，
+    因此对同一对象重新执行初始化：路径、上下文变量与建表全部刷新。
+    """
+    store.__init__()
+    return store

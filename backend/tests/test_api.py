@@ -17,15 +17,21 @@ class MarineRanchTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tempdir = tempfile.TemporaryDirectory()
-        db_path = str(Path(cls.tempdir.name) / "workbench.sqlite3")
-        with patch.dict(os.environ, {"WORKBENCH_DB": db_path}):
-            from app.main import app
-            cls.client = TestClient(app)
+        # 与 test_field_handover 共用稳定库路径；app.store 单例首次导入后，
+        # 用 reset_store() 就地重建，保证每个测试类拿到干净的种子数据。
+        cls.db_path = str(Path(tempfile.gettempdir()) / "workbench_test_api.sqlite3")
+        Path(cls.db_path).unlink(missing_ok=True)
+        cls._patcher = patch.dict(os.environ, {"WORKBENCH_DB": cls.db_path})
+        cls._patcher.start()
+        from app.main import app
+        from app.store import reset_store
+        reset_store()
+        cls.client = TestClient(app)
 
     @classmethod
     def tearDownClass(cls):
-        cls.tempdir.cleanup()
+        cls._patcher.stop()
+        Path(cls.db_path).unlink(missing_ok=True)
 
     # ==================== 基础路由与健康检查 ====================
 

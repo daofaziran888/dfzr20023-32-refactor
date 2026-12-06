@@ -34,6 +34,7 @@ const navItems = [
   { label: "环境评估", path: "/env_assess" },
   { label: "溯源链", path: "/trace_link" },
   { label: "巡塘记录", path: "/patrol" },
+  { label: "现场处置交接", path: "/field_handover" },
   { label: "饲料采购", path: "/feed_purchase" },
   { label: "质量检测", path: "/quality" },
   { label: "证照管理", path: "/certificate" },

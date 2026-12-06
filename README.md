@@ -16,7 +16,9 @@
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/field_handover.py  现场处置交接回执接口
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
+│   ├── app/services/field_handover.py  巡塘/设备共用的现场动作核验
 │   ├── app/services/base.py     共享服务骨架
 │   └── app/store.py          内存数据仓库与示例数据
 ├── .gitignore
@@ -77,3 +79,22 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 现场处置交接（巡塘 ↔ 设备维护）
+
+巡塘记录的处理措施与设备维护的完工共用一套现场状态字段，原先两边各写一遍的
+现场动作核验收拢到 `app/services/field_handover.py`，数据落在
+`field_handover_receipts`（现场处置交接回执）。
+
+- 登记、确认、撤回的输入输出不变：巡塘仍是「提交确认/提交巡塘日志/撤回记录」，
+  设备仍是「提交确认/提交养殖设备/撤回记录」，状态响应保持原样。
+- 接续办理走 `POST /api/field-handover/dispatch`，用交接回执核实两边实际动作；
+  已派维修不会因撤单再派，同一维修回执不能结案无关的另一处巡塘异常，
+  跨区同名设备按区域分别建单。
+- 现场动作（`巡塘撤回`/`设备完工`/`现场签认`）统一在回执上登记并记录确认时刻，
+  幂等不结两份；完工结论同步到巡塘处置待办，设备维护用交接回执签工。
+- 撤回与完工冲突时按到达次序核实：撤回先返回、离线完工后补传的，以真实完工
+  结案，已发生的设备完工不会因撤回变成未完工；完工先回执、撤回后到的，转由
+  明确的巡塘经办做现场复核并签认。
+- 撤回的巡塘单仍保留当时处置与人员，巡塘、设备、回执三处可查到同一事实及确认时刻。
+- 待办与回执查询：`GET /api/field-handover/todos`、`GET /api/field-handover/receipts`。

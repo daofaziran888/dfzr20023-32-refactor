@@ -1,6 +1,6 @@
 import { request } from './client'
 import { moduleMeta } from '@/data/modules'
-import type { ActionResult, EntryRow, OverviewResult, PageResult } from '@/data/types'
+import type { ActionResult, EntryRow, HandoverReceipt, OverviewResult, PageResult } from '@/data/types'
 
 export { moduleMeta }
 
@@ -66,5 +66,60 @@ export async function downloadEntries(
 export async function loadOverview(): Promise<OverviewResult> {
   const response = await request('/api/overview')
   if (!response.ok) throw new Error('运营概览读取失败')
+  return await response.json()
+}
+
+// ==================== 现场处置交接回执 ====================
+
+type HandoverListResponse = { ok: boolean; total: number; items: HandoverReceipt[] }
+type HandoverActionResponse = { ok: boolean; message: string; entry: HandoverReceipt | null }
+
+export async function listHandoverReceipts(params: {
+  status?: string
+  patrolId?: number
+  equipId?: number
+  onlyPending?: boolean
+} = {}): Promise<HandoverReceipt[]> {
+  const query = new URLSearchParams()
+  if (params.status) query.set('status', params.status)
+  if (params.patrolId) query.set('patrol_id', String(params.patrolId))
+  if (params.equipId) query.set('equip_id', String(params.equipId))
+  if (params.onlyPending) query.set('only_pending', 'true')
+  const response = await request(`/api/field-handover/receipts?${query}`)
+  if (!response.ok) throw new Error('交接回执读取失败')
+  const result: HandoverListResponse = await response.json()
+  return result.items
+}
+
+export async function listFieldTodos(): Promise<HandoverReceipt[]> {
+  const response = await request('/api/field-handover/todos')
+  if (!response.ok) throw new Error('现场处置待办读取失败')
+  const result: HandoverListResponse = await response.json()
+  return result.items
+}
+
+export async function dispatchHandover(patrolId: number, equipId: number): Promise<HandoverActionResponse> {
+  const response = await request('/api/field-handover/dispatch', {
+    method: 'POST',
+    body: JSON.stringify({ patrol_id: patrolId, equip_id: equipId }),
+  })
+  return await response.json()
+}
+
+export async function submitFieldAction(
+  action: string,
+  locator: { patrolId?: number; equipId?: number },
+  operator = '',
+  remark = '',
+): Promise<HandoverActionResponse> {
+  const body: Record<string, string | number> = { action }
+  if (locator.patrolId) body.patrol_id = locator.patrolId
+  if (locator.equipId) body.equip_id = locator.equipId
+  if (operator) body.operator = operator
+  if (remark) body.remark = remark
+  const response = await request('/api/field-handover/field-actions', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
   return await response.json()
 }
